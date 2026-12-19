@@ -39,7 +39,7 @@
  * License: Apache-2.0
  */
 
-const CARD_VERSION = '1.0.0';
+const CARD_VERSION = '1.0.1';
 const CARD_TAG = 'wibox-intercom-video-card';
 const EDITOR_TAG = 'wibox-intercom-video-card-editor';
 const LOG_PREFIX = '[wibox-intercom-video-card]';
@@ -614,29 +614,39 @@ class WiboxIntercomVideoCard extends HTMLElement {
   }
 
   /**
-   * Build `wss://<ha>/api/webrtc/ws?authSig=...&url=wibox`.
+   * Build `wss://<ha>/api/webrtc/ws?url=wibox&authSig=...`.
    * The signature comes from HA's `auth/sign_path`; the AlexxIT/WebRTC
    * integration validates it and proxies the socket to go2rtc's /api/ws.
+   *
+   * The query params must be signed too: since WebRTC v3.7 the view rejects
+   * (403) any request HA did not authenticate, and HA only accepts a signed
+   * path whose query matches the signed one. So sign path+params, then take
+   * only the authSig from the answer (HA returns the query decoded, and we
+   * keep our own encoding), the same way the official webrtc-camera.js does.
    */
   async _buildWsUrl() {
-    const data = await this._hass.callWS({ type: 'auth/sign_path', path: WS_PATH });
-    const httpURL = this._hass.hassUrl
-      ? this._hass.hassUrl(data.path)
-      : new URL(data.path, location.origin).href;
-    let wsURL = 'ws' + httpURL.substring(4); // http->ws, https->wss
-
     // go2rtc resolves `src` either as a stream name from go2rtc.yaml or as a
     // source it can open on the fly, so both options take the same parameter.
+    const params = new URLSearchParams();
     const src = this._config.stream || this._config.url;
     if (src) {
-      wsURL += '&url=' + encodeURIComponent(src);
+      params.set('url', src);
     } else {
-      wsURL += '&entity=' + encodeURIComponent(this._config.entity);
+      params.set('entity', this._config.entity);
     }
     if (this._config.server) {
-      wsURL += '&server=' + encodeURIComponent(this._config.server);
+      params.set('server', this._config.server);
     }
-    return wsURL;
+    const path = WS_PATH + '?' + params.toString();
+
+    const data = await this._hass.callWS({ type: 'auth/sign_path', path });
+    const sig = data.path.match(/[?&](authSig=[^&]*)$/)[1];
+    const full = path + '&' + sig;
+
+    const httpURL = this._hass.hassUrl
+      ? this._hass.hassUrl(full)
+      : new URL(full, location.origin).href;
+    return 'ws' + httpURL.substring(4); // http->ws, https->wss
   }
 
   _openWebSocket(wsURL) {

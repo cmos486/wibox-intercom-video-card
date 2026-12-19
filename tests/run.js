@@ -48,6 +48,8 @@ const sandbox = {
   HTMLElement: class { attachShadow() { return {}; } },
   customElements: { define: (n, c) => { defined[n] = c; }, get: () => undefined },
   WebSocket: { OPEN: 1 },
+  URL,
+  URLSearchParams,
   window: {},
 };
 vm.createContext(sandbox);
@@ -102,6 +104,41 @@ ok('go2rtc API port is never referenced', !/:1984/.test(source.replace(/^ \*.*$/
 ok('sends a go2rtc offer', source.includes("type: 'webrtc/offer'"));
 ok('handles a go2rtc answer', source.includes("msg.type === 'webrtc/answer'"));
 
+// The rest runs in an async wrapper so the summary waits for these checks.
+(async () => {
+console.log('\nsigned WebSocket URL (WebRTC >= 3.7):');
+{
+  const Card = defined['wibox-intercom-video-card'];
+  const build = async (config) => {
+    const signed = [];
+    const card = Object.create(Card.prototype);
+    card._config = config;
+    card._hass = {
+      callWS: async (msg) => {
+        signed.push(msg.path);
+        // HA answers with the query decoded, plus authSig at the end.
+        return { path: decodeURIComponent(msg.path) + '&authSig=SIG.abc' };
+      },
+      hassUrl: (p) => 'https://ha.example' + p,
+    };
+    return { url: await card._buildWsUrl(), signed: signed[0] };
+  };
+  await Promise.all([
+    build({ entity: 'camera.door' }),
+    build({ stream: 'wibox', server: 'http://g:1984' }),
+    build({ url: 'rtsp://u:p@h:8554/live' }),
+  ]).then(([ent, str, raw]) => {
+    eq('entity: url', ent.url, 'wss://ha.example/api/webrtc/ws?entity=camera.door&authSig=SIG.abc');
+    eq('entity: signed path', ent.signed, '/api/webrtc/ws?entity=camera.door');
+    eq('stream+server: url', str.url,
+      'wss://ha.example/api/webrtc/ws?url=wibox&server=http%3A%2F%2Fg%3A1984&authSig=SIG.abc');
+    eq('stream+server: signed path', str.signed, '/api/webrtc/ws?url=wibox&server=http%3A%2F%2Fg%3A1984');
+    ok('raw url: params before authSig, encoding kept',
+      raw.url.endsWith('?url=rtsp%3A%2F%2Fu%3Ap%40h%3A8554%2Flive&authSig=SIG.abc'), raw.url);
+    eq('raw url: signed path', raw.signed, '/api/webrtc/ws?url=rtsp%3A%2F%2Fu%3Ap%40h%3A8554%2Flive');
+  });
+}
+
 // ---------- 5. Full duplex is the default ----------
 
 console.log('\nduplex default:');
@@ -155,3 +192,4 @@ eq('ca has every en key', keys('ca'), keys('en'));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
+})();
