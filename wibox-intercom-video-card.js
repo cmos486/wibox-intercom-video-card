@@ -39,7 +39,7 @@
  * License: Apache-2.0
  */
 
-const CARD_VERSION = '1.0.1';
+const CARD_VERSION = '1.0.2';
 const CARD_TAG = 'wibox-intercom-video-card';
 const EDITOR_TAG = 'wibox-intercom-video-card-editor';
 const LOG_PREFIX = '[wibox-intercom-video-card]';

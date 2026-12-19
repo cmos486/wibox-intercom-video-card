@@ -259,7 +259,7 @@ The media path is failing, not the signalling. Check that **8555 UDP+TCP** is fo
 
 The signalling proxy rejected the socket. Check that the AlexxIT/WebRTC integration is installed and loaded, and look at the Home Assistant log for `custom_components.webrtc`.
 
-With WebRTC v3.7 or later, a 403 / `NS_ERROR_WEBSOCKET_CONNECTION_REFUSED` on `/api/webrtc/ws` means the query params were not signed. Since v3.7 the integration requires `entity`/`url`/`server` to be part of the signed path; this card does that from v1.0.1, so update it.
+With WebRTC v3.7 or later, a 403 / `NS_ERROR_WEBSOCKET_CONNECTION_REFUSED` on `/api/webrtc/ws` means the query params were not signed. Since v3.7 the integration requires `entity`/`url`/`server` to be part of the signed path; this card does that from v1.0.2, so update it.
 
 Also since WebRTC v3.7, a `url:` containing `:` (e.g. `rtsp://...`) is only accepted for admin users or with `allow_unsafe_urls` enabled in the integration options. `entity:` and `stream:` are not affected.
 
