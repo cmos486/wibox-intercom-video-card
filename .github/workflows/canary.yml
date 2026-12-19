@@ -1,0 +1,120 @@
+name: Canary
+
+# Capa 2: the card against a real Home Assistant + AlexxIT/WebRTC + go2rtc (synthetic source). See docs/CI.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "47 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      card_ref:
+        description: Card git ref to test (empty = this branch)
+        default: ""
+      ha_version:
+        description: Home Assistant image tag (empty = stable)
+        default: ""
+      webrtc_version:
+        description: AlexxIT/WebRTC tag (empty = latest release)
+        default: ""
+      go2rtc_version:
+        description: AlexxIT/go2rtc tag (empty = latest release)
+        default: ""
+      upstream_issue:
+        description: Upstream issue that started this run (set by the upstream watch)
+        default: ""
+      upstream:
+        description: Upstream release that started this run, e.g. "AlexxIT/WebRTC v3.7.1"
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: canary-${{ github.ref }}-${{ inputs.upstream || 'default' }}
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: Card through Home Assistant
+    permissions:
+      contents: read
+    uses: ./.github/workflows/canary-run.yml
+    with:
+      card_ref: ${{ inputs.card_ref }}
+      ha_version: ${{ inputs.ha_version }}
+      webrtc_version: ${{ inputs.webrtc_version }}
+      go2rtc_version: ${{ inputs.go2rtc_version }}
+
+  detector:
+    # Proof that the canary catches a real break: card v1.0.1 (before the fix) against AlexxIT/WebRTC v3.7.1 must be
+    # rejected with HTTP 403. Not on upstream-triggered runs (they test the new version only).
+    name: Canary detects the WebRTC v3.7 break (v1.0.1 must fail)
+    if: inputs.upstream_issue == ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/canary-run.yml
+    with:
+      card_ref: v1.0.1
+      webrtc_version: v3.7.1
+      expect: fail-403
+      artifact: detector-logs
+
+  report:
+    name: Report the failure
+    needs: [canary, detector]
+    if: always() && (needs.canary.result == 'failure' || needs.detector.result == 'failure') && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      issue: ${{ steps.issue.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cmos486/wibox-intercom-call
+          ref: 0480f1e4ed65d1c8271a730c7e89600924d064e0
+          path: .wibox-ci
+          sparse-checkout: ci
+          persist-credentials: false
+      - name: Open or update the "Canary failed" issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REASON: ${{ needs.canary.outputs.reason || needs.detector.outputs.reason || 'unknown' }}
+          WHICH: ${{ needs.canary.result == 'failure' && 'canary' || 'detector self-test' }}
+          UPSTREAM: ${{ inputs.upstream }}
+          UPSTREAM_ISSUE: ${{ inputs.upstream_issue }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 .wibox-ci/ci/github/issues.py label canary d93f0b "The compatibility canary failed"
+          {
+            echo "The $WHICH failed: **$REASON**."
+            echo
+            echo "- Run: $RUN_URL (logs, screenshot and signalling log in the artifacts)"
+            echo "- Event: ${{ github.event_name }} on \`${{ github.ref_name }}\` (${{ github.sha }})"
+            if [ -n "$UPSTREAM" ]; then echo "- Started by the upstream release $UPSTREAM (#$UPSTREAM_ISSUE)"; fi
+            echo
+            echo "Versions are in \`versions.json\` inside the artifact. See docs/CI.md."
+          } > body.md
+          echo "number=$(python3 .wibox-ci/ci/github/issues.py upsert "Canary failed: $REASON" canary body.md)" >> "$GITHUB_OUTPUT"
+
+  fix:
+    name: Proposed fix (Claude)
+    needs: [canary, report]
+    if: always() && needs.canary.result == 'failure' && inputs.upstream_issue != ''
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    uses: ./.github/workflows/claude-fix.yml
+    with:
+      upstream_issue: ${{ inputs.upstream_issue }}
+      upstream: ${{ inputs.upstream }}
+      canary_issue: ${{ needs.report.outputs.issue }}
+      run_id: ${{ github.run_id }}
+    secrets: inherit

@@ -14,3 +14,9 @@ dist/
 *.log
 *.bak
 *.orig
+.canary/
+.canary-fix/
+.fix-input/
+.card/
+.wibox-ci/
+__pycache__/

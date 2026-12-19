@@ -1,0 +1,104 @@
+name: Canary run
+
+# One canary run (reused by canary.yml): Home Assistant + AlexxIT/WebRTC + go2rtc from the shared toolkit of
+# cmos486/wibox-intercom-call (ci/, pinned), the card on a dashboard, Playwright presses "Descolgar". See docs/CI.md.
+on:
+  workflow_call:
+    inputs:
+      card_ref: {type: string, default: ""}         # git ref whose card file is tested (empty = this checkout)
+      ha_version: {type: string, default: ""}
+      webrtc_version: {type: string, default: ""}
+      go2rtc_version: {type: string, default: ""}
+      expect: {type: string, default: pass}         # pass, or fail-403: the canary must detect the break
+      artifact: {type: string, default: canary-logs}
+    outputs:
+      reason:
+        value: ${{ jobs.run.outputs.reason }}
+
+permissions: {}
+
+env:
+  # The shared toolkit (cmos486/wibox-intercom-call ci/) at a fixed commit: bump it on purpose (docs/CI.md).
+  TOOLKIT_REF: 0480f1e4ed65d1c8271a730c7e89600924d064e0
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      reason: ${{ steps.reason.outputs.reason }}
+    env:
+      WORK: ${{ github.workspace }}/.canary
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cmos486/wibox-intercom-call
+          ref: ${{ env.TOOLKIT_REF }}
+          path: .wibox-ci
+          sparse-checkout: ci
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Playwright and Chromium
+        run: |
+          pip install -r tests/canary/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: The card under test
+        env:
+          CARD_REF: ${{ inputs.card_ref }}
+        run: |
+          mkdir -p .card
+          if [ -n "$CARD_REF" ]; then git show "$CARD_REF:wibox-intercom-video-card.js" > .card/wibox-intercom-video-card.js; else cp wibox-intercom-video-card.js .card/; fi
+          grep -m1 "CARD_VERSION" .card/wibox-intercom-video-card.js
+      - name: Start Home Assistant, AlexxIT/WebRTC and go2rtc
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HA_VERSION: ${{ inputs.ha_version }}
+          WEBRTC_VERSION: ${{ inputs.webrtc_version }}
+          GO2RTC_VERSION: ${{ inputs.go2rtc_version }}
+          EXTRA_WWW: .card/wibox-intercom-video-card.js
+        run: bash .wibox-ci/ci/env/up.sh
+      - name: Canary (Playwright presses Descolgar)
+        env:
+          EXPECT: ${{ inputs.expect }}
+        run: |
+          set +e
+          python tests/canary/card_canary.py "$WORK"
+          rc=$?
+          set -e
+          if [ "$EXPECT" = "pass" ]; then exit $rc; fi
+          reason="$(cat "$WORK/reason.txt" 2>/dev/null)"
+          if [ $rc -ne 0 ] && echo "$reason" | grep -q "HTTP 403"; then
+            echo "Detected as expected: $reason"
+            rm -f "$WORK/reason.txt"
+            exit 0
+          fi
+          echo "The canary did not detect the break (rc=$rc, reason: ${reason:-none})" | tee "$WORK/reason.txt"
+          exit 1
+      - name: Failure reason
+        id: reason
+        if: failure()
+        run: echo "reason=$(head -1 "$WORK/reason.txt" 2>/dev/null || echo "test environment did not start")" >> "$GITHUB_OUTPUT"
+      - name: Collect logs
+        if: always()
+        run: bash .wibox-ci/ci/env/down.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ inputs.artifact }}
+          path: |
+            .canary/logs
+            .canary/artifacts
+            .canary/versions.json
+            .canary/reason.txt
+          if-no-files-found: ignore
+          retention-days: 14
+          include-hidden-files: true
