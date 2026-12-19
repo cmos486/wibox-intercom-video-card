@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/out/card/icon-256.png" width="128" height="128" alt="WiBox Intercom Video Card icon"></p>
+
 # 📹 WiBox Intercom Video Card
 
 [![hacs][hacs-badge]][hacs-url]
@@ -293,6 +295,14 @@ Two things to weigh before building it:
 - **The stream runs for as long as the dashboard is open**, which on a phone means mobile data and battery, and on the WiBox means a permanently open RTSP session. Worth bounding with an `IntersectionObserver` so the preview only runs while the card is actually on screen, plus an `auto_preview` option to switch it off.
 
 A cheaper alternative that covers most of "who rang?": a still poster from `/api/camera_proxy` while idle instead of a black rectangle. No stream, no battery cost, and you pick up if the picture warrants it.
+
+## 🧩 WiBox family
+
+Three projects, one origin, same icon family:
+
+- [wibox-media](https://github.com/cmos486/wibox-media): firmware for the Fermax WiBox module: SIP, RTSP video with audio backchannel, MQTT entities for Home Assistant.
+- **wibox-intercom-video-card** (this project): Home Assistant dashboard card: live WebRTC video, two-way audio and the door button.
+- [wibox-intercom-call](https://github.com/cmos486/wibox-intercom-call): Home Assistant integration and Android app: the door rings on your phone like a call.
 
 ## 🙏 Credits
 
