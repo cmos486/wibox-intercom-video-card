@@ -19,6 +19,38 @@ open_door_entity: button.wifi_intercom_entrada_open_door
 
 ---
 
+## 📱 Answer the door from your phone
+
+When someone rings the street door, **[WiBox Intercom Call](https://github.com/cmos486/wibox-intercom-call)** turns your
+Android phone into a real call screen: it wakes the screen, shows over the lock
+screen and rings like a phone call. Slide to answer and you get:
+
+- 📹 live video from the door
+- 🗣️ push-to-talk, so the visitor hears you
+- 🚪 an "Open door" button
+- 🔊 ready-made messages spoken through the intercom's loudspeaker ("Coming down", "Leave it in the mailbox"...)
+- 🌍 the same at home and away, **without a VPN**
+
+It is a Home Assistant integration plus an Android app.
+👉 **[Download the APK from the latest release](https://github.com/cmos486/wibox-intercom-call/releases/latest)** and follow the
+[install steps](https://github.com/cmos486/wibox-intercom-call#install).
+
+**Requirements:** a WiBox running the [wibox-media](https://github.com/cmos486/wibox-media)
+firmware with the RTSP **audio backchannel** enabled (otherwise the visitor will
+not hear you), the Home Assistant Companion app on the phone, and
+[AlexxIT WebRTC Camera](https://github.com/AlexxIT/WebRTC) **v3.7 or newer**.
+
+### Card or app?
+
+| Use the **card** | Use the **[app](https://github.com/cmos486/wibox-intercom-call)** |
+|---|---|
+| Dashboards and wall tablets: the door is always one tap away on a screen you look at | Your phone: the bell **rings like a call**, even with the screen off or locked |
+| Watching the door, talking and opening from any browser or the HA app | Answering rings when you are not looking at Home Assistant, at home or away |
+
+They work side by side on the same go2rtc stream: many people put the card on the hallway tablet and the app on their phones.
+
+---
+
 ## ✨ Features
 
 - 📹 Live video + audio over WebRTC, straight from your named `go2rtc.yaml` stream
